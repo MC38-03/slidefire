@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <title>SLIDEFIRE</title>
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="theme-color" content="#07040f">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@700;900&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -761,6 +762,7 @@ body.lowfx #menu{backdrop-filter:none;background:rgba(5,3,12,.9)}
               <div class="setting"><span>Time limit</span><select id="timeSel" style="width:55%"><option value="3">3 min</option><option value="5">5 min</option><option value="6">6 min (default)</option><option value="8">8 min</option><option value="10">10 min</option><option value="15">15 min</option><option value="20">20 min</option><option value="0">No time limit</option></select></div>
             </div>
             <div class="rgrp" id="igGrp"><div class="rg">INSTAGIB WEAPON</div>
+              <div class="setting" id="ggRow" data-tip="How many weapons are in the GUN GAME lineup (the final pistol included). Every match draws a new random lineup from all the normal guns."><span>Weapons in lineup <b id="ggVal"></b></span><input type="range" id="ggIn" min="3" max="24" step="1"></div>
               <div class="setting" id="igRow"><span>Instagib weapon</span><select id="igSel" style="width:55%"></select></div>
               <div class="setting" id="igRow2"><label><input type="checkbox" id="igOneCk"> Instagib: one hit kills with any weapon</label></div>
             </div>
@@ -1035,7 +1037,7 @@ function saveStore(key, val) {
 }
 
 const Settings = loadStore('slidefire_settings', {
-  name: '', color: 0, suit: 0, skin: 0, sens: 1, adsSens: 0.8, volume: 0.7, fov: 103, shake: 1, flash: 1, hitStop: true, music: true, voice: true, botFill: true,
+  name: '', color: 0, suit: 0, skin: 0, sens: 1, touch: 'auto', touchSens: 1, adsSens: 0.8, volume: 0.7, fov: 103, shake: 1, flash: 1, hitStop: true, music: true, voice: true, botFill: true,
   map: 0, rotate: true, autoHop: true, mode: 'ffa',
   primary: 0, secondary: 5, nade: 'frag',
   forceRelay: false, turnUrl: '', turnUser: '', turnPass: '',
@@ -1056,7 +1058,7 @@ if (!Profile.wv4) { const wd = Profile.wdata || {}; const g = wd[20], v = wd[21]
 if (!Profile.wv5) { const wd = Profile.wdata || {}; const g = wd[32], v = wd[33]; delete wd[32]; delete wd[33]; if (g) wd[33] = g; if (v) wd[34] = v; Profile.wv5 = 1; }   // patch 5: TITAN took id 32
 if (!Profile.wv6) { for (const T of [Profile.wdata, Profile.wkills, Profile.mastery]) { if (!T) continue; const g = T[33], v = T[34]; delete T[33]; delete T[34]; if (g) T[36] = g; if (v) T[37] = v; } Profile.wv6 = 1; }   // patch 6: three sidearms took 33-35
 const saveSettings = () => saveStore('slidefire_settings', Settings);
-const saveProfile = () => saveStore('slidefire_profile', Profile);
+const saveProfile = () => { if (typeof Cheats !== 'undefined' && !Cheats.saving()) return; saveStore('slidefire_profile', Profile); };   // an external cheat can pause saving (cheathooks.js)
 
 function xpNeeded(level) { return 400 + (level - 1) * 200; }
 function titleFor(level) {
@@ -3154,7 +3156,7 @@ const Relay = (() => {
     'wss://test.mosquitto.org:8081/mqtt',
     'wss://broker.emqx.io:8084/mqtt',      // slower, last resort
   ];
-  const NS = 'slidefire-arena-v19-relay-7q2k/';
+  const NS = 'slidefire-arena-v20-relay-7q2k/';
   const FLUSH_MS = 45, KEEPALIVE_MS = 2000, TIMEOUT_MS = 10000;
   const te = new TextEncoder(), td = new TextDecoder();
 
@@ -7087,6 +7089,7 @@ const Pad = (() => {
   function release() { if (P.active) { P.active = false; P.f = P.s = 0; P.fire = P.ads = P.jump = P.slide = P.sprint = false; } }
   function rumble(strong, ms) {
     const g = P.active && get(); const a = g && g.vibrationActuator;
+    if (!a && typeof Touch !== 'undefined' && Touch.on && navigator.vibrate) { try { navigator.vibrate(Math.round(ms * 0.5)); } catch (e) { } return; }   // phones: buzz instead
     if (a && a.playEffect) a.playEffect('dual-rumble', { duration: ms, strongMagnitude: strong, weakMagnitude: Math.min(1, strong * 1.4) }).catch(() => { });
   }
   return { poll, release, rumble, get active() { return P.active; }, get paused() { return P.paused; }, get on() { return P.active && !P.paused; }, get state() { return P; } };
@@ -7997,7 +8000,7 @@ const Mut = (() => {
     p.loadout = [W_BLADE]; p.weapon = W_BLADE; p.lastWeapon = W_BLADE;
   }
   function onSpawn(p) {
-    if (!on('arsenal') || !owns(p) || on('knives') || match.mode === 'breach' || match.mode === 'trials' || (R && R.tp)) return;
+    if (!on('arsenal') || !owns(p) || on('knives') || match.mode === 'breach' || match.mode === 'gun' || match.mode === 'trials' || (R && R.tp)) return;
     const w = POWER_POOL[Math.floor(Math.random() * POWER_POOL.length)];
     Extras.give(p, w);
     if (p === me) setTimeout(() => toast('ARSENAL', WEAPONS[w].name), 300);
@@ -9329,6 +9332,423 @@ const Tut = (() => {
 })();
 
 </script>
+<script>/* src/cheathooks.js */
+'use strict';
+// =====================================================================
+//  cheathooks.js — neutral hook points (global Cheats). The game ships WITHOUT a cheat: every hook here returns
+//  the normal value. An external script (cheat/slidefire-cheat.user.js, kept out of the build) may replace
+//  window.Cheats with a real engine; it must keep this exact API. `var` on purpose: it has to be a window property.
+// =====================================================================
+var Cheats = {
+  hooks: true,
+  saving: () => true, endSession() { }, isOpen: () => false, on: () => false, key: () => false,
+  god: () => false, voidSafe: () => false, onFire() { }, auto: () => false, dmg: (a, d) => d, noSpread: () => false,
+  walls: () => false, onImpacts() { }, speed: () => 1, grav: () => 1, air: () => false, jumped() { },
+  fly: () => false, tick() { }, trigger: () => false, bots: () => 0, timeScale: () => 1, onSpawn() { }, esp() { },
+};
+
+</script>
+<script>/* src/knifeanim.js */
+'use strict';
+// =====================================================================
+//  knifeanim.js — first-person knife animation (module KnifeAnim). Pure presentation: no gameplay changes.
+//  - Attacks are keyframed moves (wind-up → strike → follow-through → recover) that chain into a COMBO when you
+//    keep swinging (forehand → backhand → stab ...). Every knife family has its own combo (MOVES / COMBOS).
+//  - A hit makes the blade "catch" (a short hold + jolt, shorter follow-through); a lethal hit (backstab / airborne)
+//    plays an overhead FINISHER instead. A whiff over-extends a little.
+//  - Locomotion layer: sprint carry (blade down, pumping), slide tuck, air lift, idle breathing + fidgets.
+//  - A blade TRAIL (ribbon in the viewmodel scene) streaks behind the tip during the cut.
+//  Hooks (game.js): fire (vm.knifeHit), fireFx → swing(), updateViewmodel → update() + apply(), inspect variant.
+// =====================================================================
+const KnifeAnim = (() => {
+  // pose = [px, py, pz, rx, ry, rz] on the viewmodel root  +  [krx, krz] wrist twist on the knife itself
+  // view space: +x right, +y up, -z forward. rx > 0 tips the blade up, ry > 0 turns it left, rz > 0 rolls it left.
+  const Z = [0, 0, 0, 0, 0, 0, 0, 0];
+  // keyframes: [u, px, py, pz, rx, ry, rz, krx, krz]   (u = 0..1 through the move; u 0 = the pose we came from)
+  const MOVES = {
+    fore: { d: 0.4, hit: 0.42, k: [   // forehand: cocked high right, diagonal cut down-left
+      [0.17, 0.08, 0.07, 0.05, 0.38, -0.55, -0.55, 0.15, 0],
+      [0.42, -0.12, 0.06, -0.14, -0.02, 0.65, 0.45, -0.1, 0.25],
+      [0.62, -0.21, -0.01, -0.05, -0.22, 0.9, 0.72, -0.2, 0.35],
+      [1, 0, 0, 0, 0, 0, 0, 0, 0]] },
+    back: { d: 0.4, hit: 0.42, k: [   // backhand: from low left, rising cut to the right, wrist turned over
+      [0.17, -0.15, -0.04, 0.03, -0.22, 0.8, 0.95, 0, -0.6],
+      [0.42, 0.05, 0.06, -0.14, 0.14, -0.5, -0.3, 0.1, -0.9],
+      [0.62, 0.14, 0.08, -0.05, 0.32, -0.85, -0.55, 0.15, -0.7],
+      [1, 0, 0, 0, 0, 0, 0, 0, 0]] },
+    stab: { d: 0.36, hit: 0.42, k: [  // pull back, drive straight in with a twist, pull out
+      [0.2, 0.02, -0.02, 0.1, 0.16, 0.05, 0, 0.12, 0],
+      [0.42, -0.09, 0.035, -0.3, -0.08, 0.13, 0, -0.05, 1.45],
+      [0.6, -0.08, 0.025, -0.26, -0.06, 0.12, 0, -0.05, 1.6],
+      [1, 0, 0, 0, 0, 0, 0, 0, 0]] },
+    hook: { d: 0.4, hit: 0.45, k: [   // karambit: reverse-grip hook, flat and wide, pulled across the body
+      [0.18, 0.12, 0.02, -0.02, 0.1, -0.75, -0.2, -0.5, 0.4],
+      [0.45, -0.11, 0.05, -0.16, 0.04, 0.55, 0.25, -0.65, -0.3],
+      [0.66, -0.2, 0.01, -0.03, -0.05, 0.9, 0.4, -0.4, -0.6],
+      [1, 0, 0, 0, 0, 0, 0, 0, 0]] },
+    spin: { d: 0.42, hit: 0.48, k: [  // plasma: a full roll through a wide horizontal sweep
+      [0.16, 0.1, 0.04, 0.04, 0.12, -0.7, -0.3, 0, -0.8],
+      [0.48, -0.1, 0.06, -0.16, 0.03, 0.55, 0.2, 0, 2.2],
+      [0.7, -0.19, 0.01, -0.05, -0.06, 0.85, 0.35, 0, 5.4],
+      [1, 0, 0, 0, 0, 0, 0, 0, Math.PI * 2]] },
+    finish: { d: 0.5, hit: 0.44, k: [ // lethal: raise high, plunge down and in, twist, rip out
+      [0.22, 0.0, 0.16, 0.06, 0.95, 0.1, 0.2, 0.3, 0],
+      [0.44, -0.07, -0.09, -0.22, -0.85, 0.2, 0.1, -0.2, 0.2],
+      [0.66, -0.07, -0.1, -0.2, -0.9, 0.22, 0.1, -0.2, 1.3],
+      [1, 0, 0, 0, 0, 0, 0, 0, 0]] },
+    fidget: { d: 0.9, hit: 2, k: [    // idle: a lazy toss of the wrist and a catch
+      [0.25, 0, 0.02, 0, 0.25, 0.1, 0.2, 0.4, 0],
+      [0.55, 0, 0.03, 0, 0.2, 0.1, 0.15, 0.3, Math.PI * 2],
+      [1, 0, 0, 0, 0, 0, 0, 0, Math.PI * 2]] },
+  };
+  const COMBOS = {
+    karambit: ['hook', 'back', 'hook'], talon: ['hook', 'back', 'stab'], skeleton: ['hook', 'fore', 'back'],
+    stiletto: ['stab', 'stab', 'fore'], plasma: ['fore', 'back', 'spin'], butterfly: ['fore', 'back', 'stab'],
+  };
+  const FIDGETERS = { butterfly: 1, karambit: 1, talon: 1, skeleton: 1, flip: 1, plasma: 1 };
+  const A = { move: null, u: 0, from: Z.slice(), combo: 0, lastT: -9, hit: 0, hold: 0, over: 1, cur: Z.slice(), fidgetT: 0, loco: Z.slice(), idle: 0 };
+
+  // smooth curve through the keyframes (Catmull-Rom on each channel, eased between keys)
+  function sample(mv, u, from, over) {
+    const ks = [[0, ...from], ...mv.k.map(k => [k[0], ...k.slice(1).map(v => v * over)])];
+    ks[ks.length - 1] = [1, ...mv.k[mv.k.length - 1].slice(1)];   // always land exactly on the rest pose
+    let i = 0; while (i < ks.length - 2 && u > ks[i + 1][0]) i++;
+    const a = ks[Math.max(0, i - 1)], b = ks[i], c = ks[i + 1], d = ks[Math.min(ks.length - 1, i + 2)];
+    const t = clamp((u - b[0]) / ((c[0] - b[0]) || 1), 0, 1), s = t * t * (3 - 2 * t) * 0.6 + t * 0.4;
+    const out = new Array(8);
+    for (let j = 1; j <= 8; j++) {
+      const p0 = a[j], p1 = b[j], p2 = c[j], p3 = d[j], s2 = s * s, s3 = s2 * s;
+      out[j - 1] = 0.5 * (2 * p1 + (-p0 + p2) * s + (2 * p0 - 5 * p1 + 4 * p2 - p3) * s2 + (-p0 + 3 * p1 - 3 * p2 + p3) * s3);
+    }
+    return out;
+  }
+  function start(name, kt) {
+    A.from = A.cur.slice(); if (A.move && A.move.name === 'spin') A.from[7] = 0;   // spins end a full turn round
+    A.move = Object.assign({ name }, MOVES[name]); A.u = 0; A.hold = 0;
+  }
+  // called from fireFx for our own knife: hit = 0 miss, 1 hit, 2 lethal
+  function swing(kt, hit) {
+    const combo = COMBOS[kt] || ['fore', 'back', 'stab'];
+    A.combo = time - A.lastT < 0.8 ? (A.combo + 1) % combo.length : 0;
+    A.lastT = time; A.hit = hit | 0; A.over = hit ? 0.75 : 1.12;   // a hit stops the blade short, a whiff over-extends
+    start(hit === 2 ? 'finish' : combo[A.combo], kt);
+    A.idle = 0; trailReset();
+  }
+  // per frame: returns the full offset pose (attack + locomotion) for this frame
+  function update(dt, kt) {
+    let atk = Z;
+    A.idle += dt;
+    if (A.move) {
+      const mv = A.move, before = A.u;
+      if (A.hold > 0) A.hold -= dt; else A.u += dt / mv.d;
+      if (A.hit && before < mv.hit && A.u >= mv.hit) { A.u = mv.hit; A.hold = A.hit === 2 ? 0.09 : 0.05; A.hit = 0; vm.jolt = Math.max(vm.jolt || 0, 0.5); }   // impact: the blade catches
+      if (A.u >= 1) { A.move = null; atk = Z; }
+      else atk = sample(mv, A.u, A.from, mv.name === 'fidget' ? 1 : A.over);
+    }
+    // locomotion layer (fades out while attacking)
+    const hs = Math.hypot(me.vel.x, me.vel.z), ground = me.onGround && !me.sliding;
+    const sprint = ground && hs > RUN * 0.95 && me.adsK < 0.1 ? 1 : 0, slide = me.sliding ? 1 : 0, air = me.onGround ? 0 : 1;
+    if (hs > 1 || !me.onGround || mouseDown) A.idle = 0;
+    const pump = Math.sin(bobPhase * 2), want = [
+      -0.03 * sprint + 0.0 * slide, -0.05 * sprint - 0.03 * slide + 0.015 * air + 0.012 * pump * sprint, 0.05 * sprint + 0.05 * slide,
+      -0.3 * sprint + 0.06 * air + 0.1 * pump * sprint, 0.25 * sprint - 0.15 * slide, -0.4 * sprint + 0.45 * slide,
+      -0.15 * sprint, 0];
+    const lk = 1 - Math.exp(-7 * dt);
+    for (let j = 0; j < 8; j++) A.loco[j] += (want[j] - A.loco[j]) * lk;
+    // idle fidget every so often (knives with a party trick only)
+    if (!A.move && FIDGETERS[kt] && A.idle > 7 && !(vm.inspectT > 0)) { A.idle = -rand(0, 4); start('fidget', kt); SFX.play('knifeflip', 0.35); }
+    const busy = A.move && A.move.name !== 'fidget' ? 1 : 0;
+    for (let j = 0; j < 8; j++) A.cur[j] = atk[j] + A.loco[j] * (1 - busy * 0.85);
+    return A.cur;
+  }
+  const active = () => !!(A.move && A.move.name !== 'fidget');
+  // draw: the knife rolls into the grip with a little overshoot
+  function draw(switchK) { const k = switchK * switchK; return { ry: 0.5 * k, rz: 1.6 * k - 0.15 * Math.sin(switchK * Math.PI) }; }
+
+  // ---------------- blade trail ----------------
+  const N = 16, pts = [];   // { tip, mid, t }
+  let mesh = null, geo = null, tipLocal = new Map();
+  function ensureTrail() {
+    if (mesh) return;
+    geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 2 * 3), 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(N * 2 * 4), 4));
+    const idx = []; for (let i = 0; i < N - 1; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+    geo.setIndex(idx);
+    mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+    mesh.frustumCulled = false; mesh.renderOrder = 5;
+    vmScene.add(mesh);
+  }
+  function trailReset() { pts.length = 0; }
+  // the blade tip / middle in the knife group's own frame (blade points along -z), measured once per model
+  function tipOf(g) {
+    if (tipLocal.has(g)) return tipLocal.get(g);
+    g.updateMatrixWorld(true);
+    const inv = g.matrixWorld.clone().invert(), box = new THREE.Box3(), b = new THREE.Box3(), m = new THREE.Matrix4();
+    g.traverse(o => { if (o.isMesh && o.geometry && o.visible !== false) { if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); b.copy(o.geometry.boundingBox).applyMatrix4(m.multiplyMatrices(inv, o.matrixWorld)); box.union(b); } });
+    const c = box.getCenter(new THREE.Vector3());
+    const r = { tip: new THREE.Vector3(c.x, c.y, box.min.z), mid: new THREE.Vector3(c.x, c.y, lerp(box.min.z, box.max.z, 0.5)) };
+    tipLocal.set(g, r); return r;
+  }
+  const _a = new THREE.Vector3(), _b = new THREE.Vector3();
+  function trail(g, kt) {
+    ensureTrail();
+    const on = A.move && A.move.name !== 'fidget' && A.u > 0.12 && A.u < 0.75 && g && g.visible && vm.root.visible;
+    if (on) {
+      vm.root.updateMatrixWorld(true);
+      const T = tipOf(g); _a.copy(T.tip); _b.copy(T.mid); g.localToWorld(_a); g.localToWorld(_b);
+      pts.unshift({ tip: _a.clone(), mid: _b.clone(), t: time }); if (pts.length > N) pts.length = N;
+    }
+    const pos = geo.attributes.position.array, col = geo.attributes.color.array;
+    const sk = SKINS[Settings.knifeSkin | 0], c = new THREE.Color(kt === 'plasma' ? (sk && Settings.knifeSkin ? sk.accent : 0x00e5ff) : sk && Settings.knifeSkin && sk.accent ? sk.accent : 0xdfe8ff);
+    const strength = kt === 'plasma' ? 0.75 : 0.32;
+    for (let i = 0; i < N; i++) {
+      const p = pts[Math.min(i, pts.length - 1)];
+      const age = p ? time - p.t : 1, f = p ? Math.max(0, 1 - age / 0.14) * (1 - i / N) * strength : 0;
+      for (let s = 0; s < 2; s++) {
+        const v = p ? (s ? p.mid : p.tip) : _a.set(0, -9, 0), o = (i * 2 + s) * 3, oc = (i * 2 + s) * 4;
+        pos[o] = v.x; pos[o + 1] = v.y; pos[o + 2] = v.z;
+        col[oc] = c.r; col[oc + 1] = c.g; col[oc + 2] = c.b; col[oc + 3] = f * (s ? 0.15 : 1);
+      }
+    }
+    geo.attributes.position.needsUpdate = true; geo.attributes.color.needsUpdate = true;
+    mesh.visible = !!me && me.weapon === W_BLADE && vm.root.visible && pts.length > 1;
+  }
+  function hide() { if (mesh) mesh.visible = false; A.move = null; trailReset(); }
+
+  // ---------------- inspect variant 2: admire the blade, then the knife's own trick ----------------
+  // returns a pose like knifePose(), or null to use the knife's normal inspect
+  function admire(type, t, base) {
+    if (t === null) return null;
+    if (t >= 0.5) return base(type, 0.14 + (t - 0.5) / 0.5 * 0.86);   // second half: the knife's signature trick
+    const up = _ease(_ph(t, 0, 0.12));
+    const P = { px: -0.07 * up, py: 0.07 * up, pz: -0.03 * up, rx: 0, ry: 0.25 * up, rz: 0, open: 1 };
+    // bring it close, turn it to show the flat, tilt the edge to the light, turn back
+    P.pz += 0.06 * _ease(_ph(t, 0.08, 0.2)) * (1 - _ease(_ph(t, 0.4, 0.5)));
+    P.ry += 1.25 * _ease(_ph(t, 0.1, 0.24)) * (1 - _ease(_ph(t, 0.3, 0.42)));
+    P.rz = -0.9 * _ease(_ph(t, 0.24, 0.32)) * (1 - _ease(_ph(t, 0.36, 0.46)));
+    P.rx = 0.35 * Math.sin(Math.PI * _ph(t, 0.12, 0.46));
+    return P;
+  }
+  return { swing, update, active, draw, trail, hide, admire, MOVES, COMBOS, get state() { return A; } };
+})();
+
+</script>
+<script>/* src/touch.js */
+'use strict';
+// =====================================================================
+//  touch.js — PHONE / TABLET CONTROLS (module Touch). On a touch screen (or Settings.touch = 'on') the game is
+//  played with an on-screen layout instead of mouse + keyboard:
+//    left side  = floating move stick (push to the edge = sprint)
+//    right side = drag to look; FIRE button (drag it to aim while shooting), AIM (toggle; hold for hammer leap /
+//                 Piper detonate), JUMP, SLIDE (hold), RELOAD, GRENADE, weapon slots, scores, pause
+//    Breach adds USE (hold: plant / defuse) and BUY.
+//  It drives the game through the gamepad path (Pad.state / Pad.on), so movement, firing and aiming need no new
+//  plumbing. Settings: touch ('auto' | 'on' | 'off'), touchSens. Also: landscape prompt, fullscreen on start,
+//  phone-sized menus / HUD (CSS, body.touch), haptics on hits (Pad.rumble falls back to navigator.vibrate).
+// =====================================================================
+const Touch = (() => {
+  const $ = id => document.getElementById(id);
+  const coarse = () => { try { return matchMedia('(pointer: coarse)').matches || (navigator.maxTouchPoints > 0 && !matchMedia('(pointer: fine)').matches); } catch (e) { return false; } };
+  const enabled = () => Settings.touch === 'on' || (Settings.touch !== 'off' && coarse());
+  const P = () => Pad.state;
+  const ptrs = new Map();   // pointerId -> { kind, act, x0, y0, lx, ly }
+  let ui = null, stick = null, knob = null, adsOn = false, shown = false, lookDX = 0, lookDY = 0, slotsKey = '';
+  const R = 62;             // stick radius (px)
+
+  // ---------------- layout ----------------
+  function css() {
+    const s = document.createElement('style'); s.id = 'touchCss';
+    s.textContent = `
+#touchui{position:fixed;inset:0;z-index:40;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;display:none}
+#touchui.on{display:block}
+#touchui .tb{position:absolute;display:flex;align-items:center;justify-content:center;border-radius:50%;background:rgba(10,8,24,.38);border:2px solid rgba(255,255,255,.28);color:rgba(255,255,255,.88);font:700 12px Orbitron,sans-serif;letter-spacing:1px;touch-action:none;pointer-events:auto;backdrop-filter:blur(2px)}
+#touchui .tb.dn{background:rgba(255,42,138,.45);border-color:#ff6ab0;transform:scale(.94)}
+#touchui .tb.lit{background:rgba(0,229,255,.32);border-color:#00e5ff}
+#tFire{right:calc(5vw + env(safe-area-inset-right));bottom:16vh;width:min(23vh,120px);height:min(23vh,120px);font-size:15px !important;border-width:3px !important}
+#tFireL{left:calc(18vw + env(safe-area-inset-left));top:26vh;width:min(14vh,72px);height:min(14vh,72px)}
+#tAds{right:calc(5vw + min(23vh,120px) + 12px + env(safe-area-inset-right));bottom:30vh;width:min(14vh,70px);height:min(14vh,70px)}
+#tJump{right:calc(3vw + env(safe-area-inset-right));bottom:calc(16vh + min(23vh,120px) + 10px);width:min(15vh,76px);height:min(15vh,76px)}
+#tSlide{right:calc(5vw + min(23vh,120px) + 14px + env(safe-area-inset-right));bottom:8vh;width:min(14vh,70px);height:min(14vh,70px)}
+#tReload{right:calc(5vw + min(23vh,120px) + min(14vh,70px) + 26px + env(safe-area-inset-right));bottom:19vh;width:min(11vh,56px);height:min(11vh,56px);font-size:10px !important}
+#tNade{right:calc(3vw + min(15vh,76px) + 14px + env(safe-area-inset-right));bottom:calc(16vh + min(23vh,120px) + 18px);width:min(11vh,56px);height:min(11vh,56px);font-size:10px !important}
+#tUse,#tBuy{right:calc(5vw + min(23vh,120px) + min(14vh,70px) + 26px + env(safe-area-inset-right));width:min(11vh,56px);height:min(11vh,56px);font-size:10px !important}
+#tUse{bottom:calc(19vh + min(11vh,56px) + 10px)}#tBuy{bottom:calc(19vh + 2 * min(11vh,56px) + 20px)}
+#tPause,#tScore{top:calc(var(--hz,.7) * 78px + 8px + env(safe-area-inset-top));width:44px;height:44px;border-radius:10px !important;font-size:16px !important}
+#tPause{left:calc(50% - 50px)}#tScore{left:calc(50% + 6px)}
+#tSlots{position:absolute;right:calc(10px + env(safe-area-inset-right));top:calc(var(--hz,.7) * 150px + 16px + env(safe-area-inset-top));display:flex;gap:6px;pointer-events:auto}
+#tSlots .tb{position:static;border-radius:8px;width:auto;min-width:54px;height:38px;padding:0 8px;font-size:10px}
+#tStick{position:absolute;width:${R * 2}px;height:${R * 2}px;margin:-${R}px 0 0 -${R}px;border-radius:50%;border:2px solid rgba(255,255,255,.3);background:rgba(10,8,24,.25);display:none;pointer-events:none}
+#tKnob{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px 0 0 -27px;border-radius:50%;background:rgba(255,255,255,.35);border:2px solid rgba(255,255,255,.6)}
+#tStick.sprint #tKnob{background:rgba(255,176,32,.6);border-color:#ffb020}
+#tHint{position:absolute;left:calc(6vw + env(safe-area-inset-left));bottom:12vh;color:rgba(255,255,255,.35);font:600 12px Rajdhani,sans-serif;pointer-events:none;text-align:center;width:150px}
+#tRotate{position:fixed;inset:0;z-index:200;background:#07040f;color:#fff;display:none;align-items:center;justify-content:center;flex-direction:column;gap:14px;font:700 18px Orbitron,sans-serif;text-align:center;padding:20px}
+#tRotate.on{display:flex}#tRotate b{font-size:54px;animation:tRot 1.6s ease-in-out infinite}
+@keyframes tRot{0%,20%{transform:rotate(0)}60%,100%{transform:rotate(90deg)}}
+/* phone-sized menus + HUD */
+body.touch #menu,body.touch #pause>*,body.touch #endscreen>*,body.touch #trialsPanel{zoom:var(--tz,.62)}
+body.touch #hpbox,body.touch #ammobox,body.touch #killfeed,body.touch #topbar,body.touch #modeinfo,body.touch #scoreboard,body.touch #speed,body.touch #xpfeed,body.touch #announce,body.touch #toast,body.touch #tgtinfo,body.touch #tutTip,body.touch #tutpanel,body.touch #radar,body.touch #death{zoom:var(--hz,.7)}
+body.touch #ammobox{bottom:auto !important;top:calc(8px + env(safe-area-inset-top)) !important;right:12px !important}
+body.touch #ammobox #slots,body.touch #ammobox #nades{display:none !important}
+body.touch .tip,body.touch #tip{display:none !important}`;
+    document.head.appendChild(s);
+  }
+  function build() {
+    if (!document.getElementById('touchCss')) css();
+    ui = document.createElement('div'); ui.id = 'touchui';
+    const B = (id, act, txt) => `<div class="tb" id="${id}" data-act="${act}">${txt}</div>`;
+    ui.innerHTML = `<div id="tStick"><div id="tKnob"></div></div><div id="tHint">drag here to move<br>push to the edge to sprint</div>
+      ${B('tFire', 'fire', 'FIRE')}${B('tFireL', 'fire', '●')}${B('tAds', 'ads', 'AIM')}${B('tJump', 'jump', 'JUMP')}${B('tSlide', 'slide', 'SLIDE')}
+      ${B('tReload', 'reload', 'RELOAD')}${B('tNade', 'nade', 'NADE')}${B('tUse', 'use', 'USE')}${B('tBuy', 'buy', 'BUY')}
+      ${B('tPause', 'pause', 'Ⅱ')}${B('tScore', 'score', '☰')}<div id="tSlots"></div>`;
+    document.body.appendChild(ui);
+    stick = $('tStick'); knob = $('tKnob');
+    const rot = document.createElement('div'); rot.id = 'tRotate'; rot.innerHTML = '<b>📱</b>Turn your phone sideways<small style="font:500 13px Rajdhani,sans-serif;opacity:.7">SLIDEFIRE plays in landscape</small>';
+    document.body.appendChild(rot);
+    ui.addEventListener('pointerdown', down, { passive: false });
+    ui.addEventListener('pointermove', move, { passive: false });
+    for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) ui.addEventListener(ev, up, { passive: false });
+    ui.addEventListener('contextmenu', e => e.preventDefault());
+  }
+
+  // ---------------- input ----------------
+  const zoomK = () => me ? lerp(1, WEAPONS[me.weapon].zoom, me.adsK) * lerp(1, Settings.adsSens, me.adsK) : 1;
+  const holdAds = () => me && (WEAPONS[me.weapon].titan || WEAPONS[me.weapon].det);
+  function down(e) {
+    e.preventDefault();
+    try { ui.setPointerCapture(e.pointerId); } catch (er) { }
+    const el = e.target.closest('[data-act]'), act = el && el.dataset.act;
+    const st = { kind: 'look', act: null, el, x0: e.clientX, y0: e.clientY, lx: e.clientX, ly: e.clientY };
+    if (act) {
+      st.kind = 'btn'; st.act = act; el.classList.add('dn');
+      press(act, true, el);
+    } else if (e.clientX < innerWidth * 0.42) {
+      st.kind = 'move';
+      if ([...ptrs.values()].some(p => p.kind === 'move')) st.kind = 'look';
+      else { stick.style.display = 'block'; stick.style.left = e.clientX + 'px'; stick.style.top = e.clientY + 'px'; knob.style.transform = ''; const h = $('tHint'); if (h) h.style.display = 'none'; }
+    }
+    ptrs.set(e.pointerId, st);
+  }
+  function move(e) {
+    const st = ptrs.get(e.pointerId); if (!st) return;
+    e.preventDefault();
+    if (st.kind === 'move') {
+      let dx = e.clientX - st.x0, dy = e.clientY - st.y0; const l = Math.hypot(dx, dy);
+      if (l > R) { dx *= R / l; dy *= R / l; }
+      knob.style.transform = `translate(${dx}px,${dy}px)`;
+      const live = match.state === 'playing';
+      P().f = live ? -dy / R : 0; P().s = live ? dx / R : 0;
+      P().sprint = l > R * 0.92;
+      stick.classList.toggle('sprint', P().sprint);
+    } else if (st.kind === 'look' || (st.kind === 'btn' && st.act === 'fire')) {   // the fire button aims too
+      lookDX += e.clientX - st.lx; lookDY += e.clientY - st.ly;
+    }
+    st.lx = e.clientX; st.ly = e.clientY;
+  }
+  function up(e) {
+    const st = ptrs.get(e.pointerId); if (!st) return;
+    ptrs.delete(e.pointerId);
+    if (st.kind === 'move') { P().f = P().s = 0; P().sprint = false; stick.style.display = 'none'; stick.classList.remove('sprint'); }
+    if (st.kind === 'btn') { st.el.classList.remove('dn'); press(st.act, false, st.el); }
+  }
+  function press(act, on, el) {
+    const p = P();
+    if (act === 'fire') { p.fire = on || [...ptrs.values()].some(x => x.act === 'fire'); if (on && Spec.on) Spec.cycle(1); }   // (spectating: next player)
+    else if (act === 'ads') { if (holdAds()) p.ads = on; else if (on) { adsOn = !adsOn; p.ads = adsOn; } }
+    else if (act === 'jump') { p.jump = on; if (on) { jumpBuf = 0.15; if (Spec.on) Spec.toggleView(); if (Meta.reelActive) Meta.skipReel(); } }
+    else if (act === 'slide') p.slide = on;
+    else if (act === 'use') keys[bindOf('use')] = on;
+    else if (act === 'score') keys.Tab = on;
+    else if (!on) return;
+    else if (act === 'reload' && me && me.alive) startReload(me);
+    else if (act === 'nade' && me && me.alive && match.state === 'playing') throwNade(me);
+    else if (act === 'buy') pressAction(bindOf('buy'));
+    else if (act === 'pause') pause();
+    else if (act.startsWith('w:') && me) switchWeapon(me, +act.slice(2));
+    if (on && navigator.vibrate) try { navigator.vibrate(8); } catch (er) { }
+  }
+
+  // ---------------- per frame (from updateGame, right after Pad.poll) ----------------
+  function poll(dt) {
+    if (!enabled() || mode !== 'game' || !me) return;
+    if (!ui) sync(); if (!ui) return;   // first frame of a match: build the layout now
+    const p = P();
+    if (!p.paused) p.active = true;
+    if (match.state !== 'playing' || !me.alive) { p.fire = false; if (!me.alive) { adsOn = false; p.ads = false; } }
+    if (me.weapon !== shownW) { shownW = me.weapon; if (!holdAds()) { adsOn = false; p.ads = false; } }   // switching weapons drops the scope
+    // look: drag deltas since last frame (no acceleration: 1:1 with the finger)
+    if (me.alive && !p.paused && (lookDX || lookDY)) {
+      const k = 0.0052 * (Settings.touchSens || 1) * zoomK();
+      me.yaw -= lookDX * k; me.pitch = clamp(me.pitch - lookDY * k * 0.85, -1.52, 1.52);
+      vm.swayX = clamp(vm.swayX - lookDX * 0.0001, -0.04, 0.04);
+    }
+    lookDX = lookDY = 0;
+    // weapon slot buttons follow the loadout
+    const key = me.loadout.join(',') + '|' + me.weapon;
+    if (key !== slotsKey) {
+      slotsKey = key;
+      $('tSlots').innerHTML = me.loadout.map(w => `<div class="tb${w === me.weapon ? ' lit' : ''}" data-act="w:${w}">${WEAPONS[w].short}</div>`).join('');
+    }
+    $('tAds').classList.toggle('lit', !!p.ads);
+    const br = match.mode === 'breach';
+    $('tUse').style.display = br ? '' : 'none'; $('tBuy').style.display = br ? '' : 'none';
+    $('tNade').style.display = R.noNades ? 'none' : '';
+  }
+  let shownW = -1;
+  function pause() { const p = P(); p.paused = true; p.fire = p.ads = p.jump = p.slide = false; adsOn = false; updatePauseOverlay(); }
+  function resume() { const p = P(); p.paused = false; p.active = true; updatePauseOverlay(); }
+
+  // ---------------- show / hide, orientation, fullscreen ----------------
+  function sync() {
+    try { if (typeof mode === 'undefined' || typeof match === 'undefined') return; } catch (e) { return; }   // game.js not loaded yet
+    const en = enabled();
+    document.body.classList.toggle('touch', en);
+    if (en) {
+      const w = Math.min(innerWidth, innerHeight * 1.9);   // scale menus to the screen (1300 px = full size)
+      document.body.style.setProperty('--tz', String(clamp(w / 1300, 0.45, 1)));
+      document.body.style.setProperty('--hz', String(clamp(innerHeight / 720, 0.55, 1)));
+    }
+    const want = en && mode === 'game';
+    if (want && !ui) build();
+    if (ui) ui.classList.toggle('on', want && !P().paused && match.state !== 'ended');
+    if (want !== shown) {
+      shown = want;
+      if (!want) { const p = P(); if (p.active) { p.active = false; p.f = p.s = 0; p.fire = p.ads = p.jump = p.slide = p.sprint = false; } ptrs.clear(); adsOn = false; if (stick) stick.style.display = 'none'; }
+      else resume();
+    }
+    const rot = $('tRotate'); if (rot) rot.classList.toggle('on', want && innerHeight > innerWidth * 1.05);
+  }
+  css(); setInterval(sync, 200); addEventListener('resize', sync); setTimeout(sync, 0);
+  // starting a match from a tap: go fullscreen + landscape (phones only allow this inside a user gesture)
+  document.addEventListener('click', e => {
+    if (!enabled() || !e.target.closest || !e.target.closest('#practiceBtn,#hostBtn,#joinBtn,#tutBtn,#resumeBtn,[data-trial],#trialsGo')) return;
+    setTimeout(sync, 60); const d = document.documentElement;
+    try { if (!document.fullscreenElement && d.requestFullscreen) d.requestFullscreen({ navigationUI: 'hide' }).then(() => { try { screen.orientation.lock('landscape').catch(() => { }); } catch (er) { } }).catch(() => { }); } catch (er) { }
+  }, true);
+
+  // ---------------- settings rows (Settings tab + pause menu) ----------------
+  function settingsUI() {
+    for (const [anchor, sfx] of [['sens', ''], ['sensP', 'P']]) {
+      const a = $(anchor), row = a && a.closest('.setting'); if (!row || $('touchSel' + sfx)) continue;
+      const r1 = document.createElement('div'); r1.className = 'setting';
+      r1.innerHTML = `<span>Touch controls</span><select id="touchSel${sfx}"><option value="auto">Auto (phones / tablets)</option><option value="on">Always on</option><option value="off">Off</option></select>`;
+      const r2 = document.createElement('div'); r2.className = 'setting';
+      r2.innerHTML = `<span>Touch look sensitivity <b id="touchSensV${sfx}"></b></span><input type="range" min="0.2" max="3" step="0.05" id="touchSens${sfx}">`;
+      row.after(r1, r2);
+      const sel = $('touchSel' + sfx), sl = $('touchSens' + sfx), v = $('touchSensV' + sfx);
+      const show = () => { sel.value = Settings.touch || 'auto'; sl.value = Settings.touchSens || 1; v.textContent = (+sl.value).toFixed(2); };
+      show();
+      sel.addEventListener('change', () => { Settings.touch = sel.value; saveSettings(); sync(); });
+      sl.addEventListener('input', () => { Settings.touchSens = +sl.value; v.textContent = (+sl.value).toFixed(2); saveSettings(); });
+      r1.addEventListener('pointerenter', show);
+    }
+  }
+  setTimeout(settingsUI, 0);
+
+  return { poll, sync, pause, resume, enabled, get on() { return enabled() && mode === 'game'; }, get ptrs() { return ptrs; } };
+})();
+
+</script>
 <script>/* src/menuui.js */
 'use strict';
 // =====================================================================
@@ -9578,7 +9998,7 @@ const SaveXfer = (() => {
 //  Browsers may serve a cached older page for a while (GitHub Pages: 10 min), and mismatched versions can't
 //  play together, so the game polls version.json and offers a cache-busting reload when a newer build is out.
 // =====================================================================
-const BUILD_ID = '559012a37c';
+const BUILD_ID = 'd3199521c6';
 const UpdateCheck = (() => {
   let shown = false;
   async function check() {
@@ -10139,7 +10559,7 @@ function startSession(n, myId, welcome, opts) {
   if (net.isHost && !net.practice) toast('ROOM ' + net.code, 'Share this code with your friends — up to ' + MAX_PLAYERS + ' players');
 }
 function leaveSession(msg) {
-  Tut.stop();
+  Tut.stop(); Cheats.endSession();   // (an external cheat restores the profile here)
   if (net) net.leaving = true;   // a host tearing down must not announce every closing connection as a 'leave' (the others would drop each other and all claim the host role)
   if (typeof Music !== 'undefined') Music.scene('menu');
   Comms.clear();
@@ -10248,7 +10668,7 @@ const BOT_DIFF = {
 const botDiff = () => match.mode === 'horde' ? Prog.adaptiveDiff(760 + Horde.wave * 45) : Settings.botDiff === 'adaptive' ? Prog.adaptiveDiff() : BOT_DIFF[Settings.botDiff] || BOT_DIFF.normal;
 const NET_DT = 1 / 30;   // state send rate on direct P2P links (30 Hz); the MQTT relay stays at 20 Hz (netDt)
 const netDt = () => (net && net.relay ? 1 / 20 : NET_DT);   // match length / respawn delay come from the match rules (R)
-const NET_PREFIX = 'slidefire-arena-v19-';
+const NET_PREFIX = 'slidefire-arena-v20-';
 
 // ---------------- weapons ----------------
 const WEAPONS = [
@@ -10345,23 +10765,26 @@ const projParams = m => Arms.PROJ[m.k] || (m.k === 'nade' ? (NADES[m.nt] || NADE
 const ADS_POS = [[0, -0.17, -0.56], [0, -0.155, -0.55], [0, -0.18, -0.62], [0, -0.12, -0.4], [0.24, -0.22, -0.55], [0, -0.13, -0.46], [0, -0.145, -0.47], [0, -0.16, -0.55], [0, -0.17, -0.6], [0, -0.115, -0.42], [0, -0.15, -0.55], [0, -0.17, -0.6], [0, -0.15, -0.52], [0.24, -0.22, -0.55], [0, -0.14, -0.5], [0, -0.155, -0.5], [0.16, -0.2, -0.55], [0, -0.13, -0.42], [0, -0.12, -0.42], [0.25, -0.25, -0.5], [0, -0.16, -0.55], [0, -0.155, -0.55], [0, -0.15, -0.58], [0, -0.17, -0.6], [0.24, -0.22, -0.55], [0, -0.13, -0.46], [0.25, -0.25, -0.5], [0, -0.14, -0.5], [0.25, -0.25, -0.5], [0.24, -0.22, -0.55], [0.24, -0.22, -0.55], [0.25, -0.25, -0.5], [0.25, -0.25, -0.5], [0, -0.135, -0.47], [0, -0.13, -0.45], [0, -0.13, -0.45]];
 
 // ---------------- modes ----------------
-// gun game: the host shuffles the order every match (pistol always stays the final weapon)
-const GG_POOL = [1, 7, 2, 8, 4, 3, 6, 15, 16, 18], GG_FINAL = 5;
-let GG_SEQ = [...GG_POOL, GG_FINAL];
-function shuffleGG() {
+// gun game: every match the host draws a fresh random lineup from EVERY normal gun (no power weapons, no knife);
+// the lobby sets how many weapons it has (rule ggN, the final pistol included). The pistol always closes it out.
+const GG_FINAL = W_PISTOL;
+const GG_POOL = WEAPONS.map((w, i) => i).filter(i => i < W_NADE && i !== GG_FINAL && !WEAPONS[i].power && !WEAPONS[i].melee && !WEAPONS[i].titan);
+const GG_MAX = GG_POOL.length + 1, GG_DEF = 12;
+let GG_SEQ = [...GG_POOL.slice(0, GG_DEF - 1), GG_FINAL];
+function shuffleGG(n = buildRules('gun').ggN) {
   const a = GG_POOL.slice();
   for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
-  return [...a, GG_FINAL];
+  return [...a.slice(0, clamp(n, 3, GG_MAX) - 1), GG_FINAL];
 }
 function setGG(seq) {
-  if (Array.isArray(seq) && seq.length === GG_POOL.length + 1 && seq.every(i => WEAPONS[i])) GG_SEQ = seq.slice();
+  if (Array.isArray(seq) && seq.length >= 3 && seq.length <= GG_MAX && seq[seq.length - 1] === GG_FINAL && new Set(seq).size === seq.length && seq.slice(0, -1).every(i => GG_POOL.includes(i))) GG_SEQ = seq.slice();
 }
 const ggLevel = gg => Math.min(GG_SEQ.length - 1, Math.floor(gg / ggStep()));
 const MODES = {
   ffa: { name: 'FREE-FOR-ALL', voice: 'free for all', desc: 'Everyone for themselves. First to {n} kills.', limit: 15 },
   tdm: { name: 'TEAM DEATHMATCH', voice: 'team deathmatch', desc: 'Red vs Blue. First team to {n} kills.', limit: 30, teams: true },
   breach: { name: 'BREACH', voice: 'breach', desc: 'Competitive 3v3 / 5v5: plant the charge at A or B, or stop it. One life per round, buy gear with credits, sides swap at half. First to {n} rounds.', limit: 7, teams: true, power: false, noRegen: true, noClock: true },
-  gun: { name: 'GUN GAME', voice: 'gun game', desc: 'Every {n} kills = next weapon. Win with a pistol kill.', limit: 2 },   // gun game: limit = kills per weapon
+  gun: { name: 'GUN GAME', voice: 'gun game', desc: 'A random lineup of every gun, shuffled each match. Every {n} kills = next weapon. Win with a pistol kill.', limit: 2, power: false },   // gun game: limit = kills per weapon
   koth: { name: 'KING OF THE HILL', voice: 'king of the hill', desc: 'Stand alone in the moving hill to score. First to {n}.', limit: 60 },
   snipers: { name: 'SNIPERS ONLY', voice: 'snipers only', desc: 'Lance snipers only, scope or no-scope. First to {n}.', limit: 15, loadout: [W_SNIPER], power: false },
   rockets: { name: 'ROCKET HOP', voice: 'rocket hop', desc: 'Rockets only, low gravity, infinite ammo. First to {n}.', limit: 20, loadout: [W_ROCKET], grav: 0.55, infinite: true, power: false },
@@ -10381,7 +10804,7 @@ const MODES = {
 // ---------------- match rules: chosen by the host in the lobby, sent to everyone with each match ----------------
 const LIMIT_RANGE = { ffa: [5, 50, 5], tdm: [10, 100, 5], gun: [1, 3, 1], koth: [20, 200, 10], roulette: [5, 50, 5], snipers: [5, 50, 5], rockets: [5, 50, 5], instagib: [5, 50, 5], hammer: [5, 50, 5], smash: [3, 30, 1], hball: [1, 15, 1], trials: [1, 1, 1], horde: [1, 10, 1], elim: [2, 10, 1], scouts: [5, 50, 5], breach: [3, 13, 1], infect: [1, 10, 1], jugg: [5, 50, 5], hide: [1, 10, 1] };
 const LIMIT_LABEL = { ffa: 'Kills to win', tdm: 'Team kills to win', gun: 'Kills per weapon', koth: 'Hill points to win', roulette: 'Kills to win', snipers: 'Kills to win', rockets: 'Kills to win', hammer: 'Kills to win', smash: 'Ring-outs to win', hball: 'Goals to win', instagib: 'Kills to win', trials: '', horde: 'Team lives', elim: 'Rounds to win', scouts: 'Kills to win', breach: 'Rounds to win', infect: 'Rounds', jugg: 'Points to win', hide: 'Rounds' };
-const RULE_DEFAULTS = { limits: {}, time: 6, hp: 100, respawn: 2.5, grav: 'mode', ammo: false, nades: true, power: true, regen: true, mut: [], igw: 'railgun', igOne: true };
+const RULE_DEFAULTS = { limits: {}, time: 6, hp: 100, respawn: 2.5, grav: 'mode', ammo: false, nades: true, power: true, regen: true, mut: [], igw: 'railgun', igOne: true, ggN: 12 };
 // INSTAGIB: the host picks which power weapon everyone gets (key from POWER_POOL; 'random' = a new one every match)
 const IG_POOL = POWER_POOL.filter(w => w !== W_STASIS);   // stasis does no damage: not a mode on its own
 const igIndex = k => { if (k === 'random') return IG_POOL[Math.floor(Math.random() * IG_POOL.length)]; const i = IG_POOL.find(w => WEAPONS[w].key === k); return i === undefined ? W_RAIL : i; };
@@ -10404,6 +10827,7 @@ function buildRules(mode, S = ruleSettings()) {
     infinite: !!(Md.infinite || S.ammo), noNades: !!(Md.noNades || S.nades === false || knives),
     power: Md.power !== false && S.power !== false && !knives && !Md.party, regen: !Md.noRegen && S.regen !== false,
     air: Md.air || 1, nospread: !!Md.nospread, mut, ig, tp: !!Md.tp, djump: !!Md.djump,
+    ggN: clamp(Math.round(+S.ggN) || GG_DEF, 3, GG_MAX),   // GUN GAME lineup size
   };
 }
 // rules arriving over the network are already effective values: re-validate them field by field
@@ -10417,6 +10841,7 @@ function sanitizeRules(r, mode) {
     infinite: !!r.infinite, noNades: !!r.noNades, power: !!r.power, regen: r.regen !== false,
     air: clamp(+r.air || 1, 1, 4), nospread: !!r.nospread, mut: Mut.clean(r.mut),
     ig: Md.igPick ? (IG_POOL.includes(+r.ig) ? +r.ig : W_RAIL) : -1, tp: !!Md.tp, djump: !!Md.djump,
+    ggN: clamp(Math.round(+r.ggN) || GG_DEF, 3, GG_MAX),
   };
 }
 let R = buildRules('ffa');
@@ -10768,6 +11193,7 @@ function renderKnifeSkins() {
 function inspectKnife() {
   if (!me || !me.alive || me.weapon !== W_BLADE || vm.inspectT > 0) return;
   vm.inspectT = INSPECT_DUR; vm.inspectClick = 0; SFX.play('knifeflip', 0.7);
+  vm.inspectN = (vm.inspectN | 0) + 1; vm.inspectVar = vm.inspectN % 2 === 0;   // every other inspect: admire the blade first
 }
 
 const TEAM_COLORS = [0xff3b3b, 0x2f8bff], TEAM_NAMES = ['RED', 'BLUE'];
@@ -10802,6 +11228,7 @@ function detectGfx(gl) {
   try { const d = gl.getExtension('WEBGL_debug_renderer_info'); r = d ? gl.getParameter(d.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER); } catch (e) { }
   const s = String(r).toLowerCase(), cores = navigator.hardwareConcurrency || 4, mem = navigator.deviceMemory || 8;
   if (/swiftshader|llvmpipe|software|basic render/.test(s)) return 'potato';
+  if (typeof Touch !== 'undefined' && Touch.enabled()) return cores <= 4 || mem <= 3 ? 'potato' : 'low';   // phones / tablets: smooth beats pretty (dynRes still adapts)
   if (/rtx|rx [67]\d{3}|radeon pro|arc\(tm\) a7|arc a7|apple m\d (pro|max|ultra)/.test(s)) return cores >= 8 ? 'high' : 'medium';
   if (/radeon[^,]*\b(890m|880m|780m|760m|680m)/.test(s)) return 'medium';
   if (/gtx|rx 5\d{3}|rx [45]\d0|arc|apple m\d/.test(s)) return 'medium';
@@ -11053,6 +11480,7 @@ function drawHpBars() {
   if (hpCv.width !== Math.round(W * dpr) || hpCv.height !== Math.round(H * dpr)) { hpCv.width = Math.round(W * dpr); hpCv.height = Math.round(H * dpr); hpCx = null; }
   const g = hpCx || (hpCx = hpCv.getContext('2d'));
   g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  if (mode === 'game') Cheats.esp(g, W, H);   // wallhack
   if (mode !== 'game' || Settings.hpBars === false) return;
   const ppmK = H / (2 * Math.tan(camera.fov * Math.PI / 360));                // pixels per metre at 1 m
   const list = [...players.values()].filter(p => p._hbVis && p.alive).sort((a, b) => b._hbD - a._hbD);   // far first, near on top
@@ -11222,7 +11650,7 @@ function startSlide(p, hs, od) {
   onSlideStart(p, chain);
 }
 function simulate(p, inp, dt) {
-  const od = (p.overdrive > 0 ? 1.18 : 1) * Mut.speedMul() * (p.spdMul || 1);   // TURBO mutator / party-mode roles
+  const od = (p.overdrive > 0 ? 1.18 : 1) * Mut.speedMul() * (p.spdMul || 1) * Cheats.speed(p);   // TURBO mutator / party-mode roles
   const w = WEAPONS[p.weapon];
   const sy = Math.sin(p.yaw), cy = Math.cos(p.yaw);
   let wx = -sy * inp.f + cy * inp.s, wz = -cy * inp.f - sy * inp.s;
@@ -11240,7 +11668,7 @@ function simulate(p, inp, dt) {
   }
   if (p.onGround) p.groundT += dt;
   const adsMul = p.adsK > 0.5 ? (w.scope ? 0.6 : 0.78) : 1;
-  const gk = R.grav;               // playlist gravity (Rocket Hop)
+  const gk = R.grav * Cheats.grav(p);               // playlist gravity (Rocket Hop)
   const icy = p.onGround && (Mut.ice() || (p.groundC && p.groundC.ice));  // frozen surfaces: almost no grip
 
   if (inp.slide) {
@@ -11279,7 +11707,7 @@ function simulate(p, inp, dt) {
       }
     }
   } else {
-    if ((R.djump || Mut.djump()) && inp.jumpPress && !p.djUsed && !p.wallRunning && time - (p.wallT || -9) > 0.15) {   // HAMMERFALL: one double jump per air time
+    if ((R.djump || Mut.djump() || Cheats.air(p)) && inp.jumpPress && (!p.djUsed || Cheats.air(p)) && !p.wallRunning && time - (p.wallT || -9) > 0.15) {   // HAMMERFALL: one double jump per air time
       p.djUsed = true; p.vel.y = Math.max(p.vel.y, JUMP_V * 0.95); jumped = true; onJump(p, false);
       if (p === me) SFX.play('hop', 0.7);
     }
@@ -11404,7 +11832,7 @@ function wallThickness(pt, d) {
 // hitscan ray. pen = metres of wall it can punch through (wallbangs); each wall costs damage (mult)
 function castShot(o, d, ownerId, range, pen = 0) {
   const owner = players.get(ownerId);
-  const targets = World.rayMeshes.slice();
+  const targets = Cheats.walls(ownerId) ? [] : World.rayMeshes.slice();   // cheat: bullets ignore the level
   for (const p of players.values()) if (p.alive && p.id !== ownerId && !allies(owner, p)) targets.push(...p.av.hit);
   targets.push(...Arms.hitMeshes(owner));   // SENTINEL turrets
   const from = o.clone(), holes = [];
@@ -11435,7 +11863,7 @@ function hasLOS(a, b) {
 const isScoped = p => WEAPONS[p.weapon].scope && p.adsK > 0.95;
 const isSniper = w => w === W_SNIPER || w === W_KESTREL;
 function currentSpread(p) {
-  const w = WEAPONS[p.weapon]; if (R.nospread || (w.proj && w.proj !== 'needle')) return 0;
+  const w = WEAPONS[p.weapon]; if (R.nospread || (w.proj && w.proj !== 'needle') || Cheats.noSpread(p)) return 0;
   const hs = Math.hypot(p.vel.x, p.vel.z);
   let move = w.runGun ? 0 : (p.onGround ? clamp(hs / RUN, 0, 1) : 1.3) * (w.moveSpread || 0);   // VIPER: run & gun
   if (w.airAcc && !p.onGround && Math.abs(p.vel.y) < 2.5) return w.spread;   // the scout jump: perfect at the apex
@@ -11452,7 +11880,7 @@ function currentSpread(p) {
   if (p.bot) s += w.scope ? 0.004 : botDiff().spread;
   return s;
 }
-const spread0 = p => { const w = WEAPONS[p.weapon]; return w.proj === 'needle' ? currentSpread(p) : w.hipProj ? w.hipProj * (1 - p.adsK) * (p.bot ? 0.5 : 1) : 0; };
+const spread0 = p => { const w = WEAPONS[p.weapon]; return w.proj === 'needle' ? currentSpread(p) : w.hipProj && !Cheats.noSpread(p) ? w.hipProj * (1 - p.adsK) * (p.bot ? 0.5 : 1) : 0; };
 function falloff(w, dist) {
   if (!w.fall) return 1;
   const [a, b, m] = w.fall;
@@ -11464,6 +11892,7 @@ function fire(p) {
   if (R.infinite || p.infAmmo) p.ammo[p.weapon] = w.mag;
   p.fireCD = w.rate / (p.overdrive > 0 ? 1.35 : 1) / (w.spin ? 0.3 + 0.7 * (p.spinK || 0) : 1) * (w.rampRate ? Arms.rateMul(p) : 1);
   if (p.fanning) p.fireCD = w.fanRate;
+  Cheats.onFire(p, w);   // infinite ammo / fire rate
   p.spawnProt = 0; const firstShot = time - p.firedT > 0.4; p.firedT = time; if (!w.silent) p.loudT = time;   // silent weapons never show you on radar
   if (w.bloom) {
     const still = p.onGround && Math.hypot(p.vel.x, p.vel.z) < 1.5;
@@ -11499,10 +11928,12 @@ function fire(p) {
       if (dist > w.range || to.dot(d) / (dist || 1) < 0.5 || !hasLOS(o, c)) continue;
       if (dist < bd) { bd = dist; best = q; bc = c; }
     }
+    if (p === me) vm.knifeHit = 0;
     if (best) {
       const fx = -Math.sin(best.yaw), fz = -Math.cos(best.yaw), ax = best.pos.x - p.pos.x, az = best.pos.z - p.pos.z, al = Math.hypot(ax, az) || 1;
       const back = (fx * ax + fz * az) / al > 0.35, air = !best.onGround && Math.abs(best.vel.y) > 0.5;
       const lethal = back || air;
+      if (p === me) vm.knifeHit = lethal ? 2 : 1;   // first-person knife: the blade catches / finisher
       dealDamage(p, best.id, lethal ? 300 : w.dmg, { w: p.weapon, h: false, ...flags, dist: r2(bd), bs: back ? 1 : 0 }, bc);
       for (let k = 0; k < 8; k++) spawnParticle(bc, V3(rand(-3, 3), rand(0, 3), rand(-3, 3)), lethal ? 0xff3b3b : 0xffffff, 0.07, 0.3, 8, true);
       if (p === me) SFX.play(lethal ? 'crit' : 'hit');
@@ -11600,6 +12031,7 @@ function fire(p) {
     if (!hits.size) Party.onMiss(p);
     if (w.rampRate) Arms.rhythm(p, hits.size > 0);   // GEMINI
     for (const e of ends) drawTracer(muzzle, e, w.tracerColor || p.color, w.tracer);
+    Cheats.onImpacts(p, ends);   // explosive bullets
     for (const [a, b] of bounces) drawTracer(a, b, w.tracerColor, w.tracer);
     send({ t: 'f', id: p.id, w: p.weapon, e: ends.map(arr), b: bounces.length ? bounces.map(([a, b]) => [arr(a), arr(b)]) : undefined });
   }
@@ -11682,7 +12114,7 @@ function weaponTick(p, dt, wantFire) {
     if (p.spinK < 0.3) wantFire = false;
   } else p.spinK = 0;
   const fan = w.fan && wantFire && p.semiLock && time - (p.semiLockT || 0) > 0.2;   // OUTLAW: held trigger = fan the hammer
-  if (wantFire && p.fireCD <= 0 && p.switchT <= 0 && !(w.semi && p.semiLock && !fan)) {
+  if (wantFire && p.fireCD <= 0 && p.switchT <= 0 && !(w.semi && p.semiLock && !fan && !Cheats.auto(p))) {
     if (p.ammo[p.weapon] > 0) {
       p.fanning = fan;
       fire(p); if (w.semi && !p.bot && !p.semiLock) { p.semiLock = true; p.semiLockT = time; }
@@ -11721,7 +12153,7 @@ function switchWeapon(p, i) {
 function dealDamage(att, vid, dmg, info, point) {
   if (Arms.isTurretId(vid)) { Arms.hitTurret(att, vid, dmg, point); return; }   // SENTINEL turret
   const v = players.get(vid); if (!v || !v.alive || allies(att, v)) return;
-  dmg = Math.round(Party.damage(att, v, info, Mut.damage(info, dmg))); info.a = att.id;
+  dmg = Math.round(Cheats.dmg(att, Party.damage(att, v, info, Mut.damage(info, dmg)))); info.a = att.id;
   if (dmg <= 0) return;                                                                            // HEADSHOTS ONLY: a body hit does nothing
   if (match.mode === 'hball') { dmg = 1; info.bump = 1; }                                          // HAMMER BALL: hits only bump (applyDamage turns it into a shove)
   const W = WEAPONS[info.w];
@@ -11741,7 +12173,7 @@ function dealDamage(att, vid, dmg, info, point) {
   else send({ t: 'hit', v: vid, dmg, ...info });
 }
 function applyDamage(v, dmg, info) {
-  if (match.mode === 'trials') return;
+  if (match.mode === 'trials' || Cheats.god(v)) return;
   if (!v.alive || v.spawnProt > 0 || match.state !== 'playing' || match.cd > 0) return;
   if (info.h && info.w === W_VULTURE && v.hp >= R.hp && dmg >= R.hp) info.ot = true;
   if (v.armor > 0 && match.mode === 'breach') { const ab = Math.min(v.armor, Math.round(dmg * (info.h ? 0.2 : 0.5))); v.armor -= ab; dmg -= ab; }
@@ -11795,6 +12227,7 @@ function respawn(p) {
   p.av.root.visible = p !== me;
   spawnFx(p.pos, p.color);
   if (p === me) { SFX.play('spawn'); spawnFlash = 1; $('death').classList.add('hidden'); }
+  Cheats.onSpawn(p);
   if (net && !net.practice) send(stateMsg(p));
 }
 
@@ -13190,7 +13623,7 @@ function sprayKick(w, n) {
   return [climb * rand(0.92, 1.08), sway + rand(-0.08, 0.08) * w.recoil];
 }
 function fireFx(p, w, muzzle) {
-  if (p === me && w.melee) { SFX.play(w.sound); shakeAmt += w.shake; vm.slashK = 1; vm.slashDir = -(vm.slashDir || -1); return; }   // slashes alternate left / right
+  if (p === me && w.melee) { SFX.play(w.sound); shakeAmt += w.shake; vm.slashK = 1; vm.slashDir = -(vm.slashDir || -1); if (p.weapon === W_BLADE) { KnifeAnim.swing(knifeOf(Settings.knife), vm.knifeHit || 0); vm.knifeHit = 0; } return; }   // slashes alternate left / right
   if (p !== me && w.melee) { play3D(w.sound, muzzle, 0.8); return; }
   if (p === me) {
     SFX.play(w.sound, 1, 0, 0, lowAmmoK(p, w));
@@ -13201,7 +13634,7 @@ function fireFx(p, w, muzzle) {
     vm.flash.scale.setScalar(rand(0.25, 0.4) * (w.pellets > 1 || w.proj || w.scope ? 1.6 : 1));
     vm.flash.material.rotation = Math.random() * 6;
     muzzleLight.intensity = 3; vmFlashLight.intensity = 2;
-    const rk = p.adsK > 0.5 ? 0.6 : 1;
+    const rk = (p.adsK > 0.5 ? 0.6 : 1) * (Cheats.on('norecoil') ? 0 : 1);
     // spray patterns: automatics kick along a FIXED, learnable path (climb first, then a weapon-specific sway)
     me.sprayN = time - (me.lastShotT || -9) < w.rate * 2.2 + 0.12 ? (me.sprayN || 0) + 1 : 0; me.lastShotT = time;
     const [kp0, ky0] = sprayKick(w, me.sprayN), kp = kp0 * rk;
@@ -13222,7 +13655,7 @@ function updateViewmodel(dt) {
   vm.arcOrb.scale.setScalar(0.8 + Math.random() * 0.5);
   vm.xbowBolt.visible = me.ammo[W_XBOW] > 0 && me.reloadT <= 0;
   vm.pilot.scale.setScalar(0.8 + Math.random() * 0.4);
-  vm.root.visible = me.alive && match.state !== 'ended' && !scoped && !R.tp;
+  vm.root.visible = me.alive && match.state !== 'ended' && !scoped && !R.tp && !Cheats.on('tp');
   const hs = Math.hypot(me.vel.x, me.vel.z);
   vm.kick = Math.max(0, vm.kick - dt * 9);
   if (me.recoilBack) { const b = me.recoilBack * (1 - Math.exp(-9 * dt)); me.pitch -= b; me.recoilBack -= b; if (Math.abs(me.recoilBack) < 1e-4) me.recoilBack = 0; }
@@ -13237,12 +13670,14 @@ function updateViewmodel(dt) {
     const ksd = SKINS[Settings.knifeSkin | 0]; if (vm.knifeBlade.emissiveMap && ksd) vm.knifeBlade.emissiveIntensity = SkinTex.glow(ksd, time);
     if (vm.inspectT > 0 && (mouseDown || rmbDown || me.switchT > 0.2 || !me.alive)) vm.inspectT = 0;
     vm.inspectT = Math.max(0, (vm.inspectT || 0) - dt);
-    const t = vm.inspectT > 0 ? 1 - vm.inspectT / INSPECT_DUR : null, P = knifePose(kt, t), g = vm.knives[kt], b = g.userData.base;
+    const t = vm.inspectT > 0 ? 1 - vm.inspectT / INSPECT_DUR : null, P = (vm.inspectVar && KnifeAnim.admire(kt, t, knifePose)) || knifePose(kt, t), g = vm.knives[kt], b = g.userData.base;
     if (KNIFE_OPENS[kt]) P.open = Math.min(P.open, 1 - vm.switchK * 1.4);   // butterfly flips open / stiletto snaps open / plasma ignites as you draw it
     if (KNIFE_RING[kt]) P.rx -= Math.PI * 2 * _ease(vm.switchK);          // ring knives spin in on the finger
     if (KNIFE_OPENS[kt] && vm.knifeOpenPrev !== undefined && (vm.knifeOpenPrev < 0.5) !== (P.open < 0.5)) SFX.play(kt === 'plasma' ? 'plasmaOn' : 'knifeflip', 0.7);
     vm.knifeOpenPrev = P.open;
     g.position.set(b.x + P.px, b.y + P.py, b.z + P.pz); g.rotation.set(P.rx, P.ry, P.rz);
+    vm.ka = KnifeAnim.update(dt, kt); const D = KnifeAnim.draw(vm.switchK);   // attacks, combos, locomotion, fidgets (knifeanim.js)
+    g.rotation.x += vm.ka[6]; g.rotation.y += D.ry; g.rotation.z += vm.ka[7] + D.rz;
     if (g.userData.handles) { const a = Math.PI * (1 - clamp(P.open, 0, 1)); g.userData.handles[0].rotation.x = a; g.userData.handles[1].rotation.x = -a; }
     if (g.userData.fold) g.userData.fold.rotation.x = -2.9 * (1 - clamp(P.open, 0, 1));
     if (g.userData.beam) { g.userData.beam.scale.z = Math.max(0.001, clamp(P.open, 0, 1)); g.userData.glow.material.opacity = 0.4 + 0.25 * Math.random(); g.userData.glow.material.color.setHex(Settings.knifeSkin && SKINS[Settings.knifeSkin] ? SKINS[Settings.knifeSkin].accent : 0x00e5ff); }
@@ -13250,11 +13685,7 @@ function updateViewmodel(dt) {
     if (t !== null) { const beat = Math.floor(t * (kt === 'butterfly' ? 7 : kt === 'karambit' ? 5 : 3)); if (beat !== vm.inspectClick) { vm.inspectClick = beat; if (beat > 0) SFX.play('knifeflip', 0.55); } }
   }
   let sl = Math.sin(vm.slashK * Math.PI), slRoll = 0;   // knife swing: sweep across and forward
-  if (me.weapon === W_BLADE && vm.slashK > 0) {
-    const k = 1 - vm.slashK;
-    sl = k < 0.16 ? -0.3 * _ease(k / 0.16) : k < 0.46 ? lerp(-0.3, 1, _ease((k - 0.16) / 0.3)) : lerp(1, 0, _ease((k - 0.46) / 0.54));
-    slRoll = sl * 0.5 * (vm.slashDir || 1);   /* the wrist rolls through the cut: a diagonal slash, not a sideways arm swing */
-  }
+  if (me.weapon === W_BLADE) { sl = 0; slRoll = 0; }   // the knife has its own keyframed moves (KnifeAnim, added below)
   const breath = me.weapon === W_BLADE ? Math.sin(time * 1.7) : 0;   // idle breathing on the knife
   const a = me.adsK;
   const bob = (me.onGround && !me.sliding ? Math.min(1, hs / 8) : 0) * (1 - a * 0.85);
@@ -13268,9 +13699,11 @@ function updateViewmodel(dt) {
     lerp(-0.5, ap[2], a) + vm.kick * (0.07 - a * 0.04) - sl * 0.18);
   vm.root.rotation.set(vm.kick * (0.12 - a * 0.09) - reloadK * 0.75 - vm.jolt * 0.08 + (me.onGround ? 0 : 0.04) * (1 - a) - vm.throwK * 0.5 - sl * (me.weapon === W_BLADE ? 0.3 : 0.35), vm.swayX * 2 * (1 - a) + sl * (me.weapon === W_BLADE ? 0.26 : 0.9) * (vm.slashDir || 1),
     ((me.sliding ? 0.3 : 0) + (me.wallRunning ? -me.wallSide * 0.25 : 0)) * (1 - a) + reloadK * 0.55 + vm.jolt * 0.05 + slRoll + breath * 0.012);
+  if (me.weapon === W_BLADE && vm.ka) { const K = vm.ka; vm.root.position.x += K[0]; vm.root.position.y += K[1]; vm.root.position.z += K[2]; vm.root.rotation.x += K[3]; vm.root.rotation.y += K[4]; vm.root.rotation.z += K[5]; }
   const hand = Settings.vmHand || 'right';   // left = mirrored model (three.js flips the face culling for us), centre = CS-style centred gun
   if (hand === 'left') { vm.root.position.x *= -1; vm.root.rotation.y *= -1; vm.root.rotation.z *= -1; vm.root.scale.x = -1; }
   else { vm.root.scale.x = 1; if (hand === 'center') { vm.root.position.x -= 0.25 * (1 - me.adsK); vm.root.position.y -= 0.03 * (1 - me.adsK); } }
+  if (me.weapon === W_BLADE) { const kt = knifeOf(Settings.knife); KnifeAnim.trail(vm.knives[kt], kt); } else KnifeAnim.hide();
   vm.flashT -= dt; if (vm.flashT <= 0) vm.flash.visible = false;
   muzzleLight.intensity = Math.max(0, muzzleLight.intensity - dt * 40);
   vmFlashLight.intensity = Math.max(0, vmFlashLight.intensity - dt * 30);
@@ -13663,7 +14096,8 @@ function drawRadar(dt) {
   g.strokeStyle = 'rgba(255,255,255,0.25)'; g.lineWidth = 1.5; g.beginPath(); g.arc(R, R, R - 1, 0, Math.PI * 2); g.stroke();
 }
 function applyGfx() {
-  if (Settings.gfx === 'auto' && !Settings.gfxAuto) { Settings.gfxAuto = detectGfx(renderer.getContext()); saveSettings(); }
+  const touchRecheck = Touch.enabled() && !Settings.gfxTouch;   // phones that launched before touch support: detect once more (mobile cap)
+  if (Settings.gfx === 'auto' && (!Settings.gfxAuto || touchRecheck)) { Settings.gfxAuto = detectGfx(renderer.getContext()); if (touchRecheck) Settings.gfxTouch = 1; saveSettings(); }
   const P = GFX = GFX_PRESETS[gfxKey()];
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, P.dpr) * P.res * (typeof dynRes !== 'undefined' ? dynRes.scale : 1));
   resize();
@@ -13689,7 +14123,7 @@ function updateFps(dt) {
 // =====================================================================
 function updatePauseOverlay() {
   if (locked || mode !== 'game') LoadoutUI.hideTip();
-  $('pause').classList.toggle('hidden', mode !== 'game' || inPlay() || match.state === 'ended');
+  $('pause').classList.toggle('hidden', mode !== 'game' || inPlay() || match.state === 'ended' || Cheats.isOpen());
 }
 // raw mouse input: { unadjustedMovement } turns OFF Windows/macOS mouse acceleration ("enhance pointer precision")
 // and also avoids Chrome's occasional giant pointer-lock jumps. Browsers without it fall back to normal pointer lock.
@@ -13745,6 +14179,7 @@ document.addEventListener('keydown', e => {
   if (e.code === 'F3') { e.preventDefault(); togglePerf(); return; }
   if (e.code === 'F4') { e.preventDefault(); copyPerfReport(); return; }
   if (Meta.reelActive && (e.code === 'Space' || e.code === 'Enter')) { e.preventDefault(); Meta.skipReel(); return; }
+  if (Cheats.key(e)) return;   // cheat menu
   keys[e.code] = true;
   if (!locked) return;
   pressAction(e.code, e);
@@ -13795,12 +14230,14 @@ function stepPlayer(p, inp, dt) {
   const n = Math.ceil(dt / (1 / 120));
   const sdt = dt / n;
   let jumped = false;
+  if (Cheats.fly(p, inp, dt)) return false;   // cheat: noclip flight
   const pre = Arms.preMove(p, dt);   // PHASE SCYTHE dash
   for (let i = 0; i < n; i++) {
     if (pre) Arms.dashVel(p);       // keep the dash at full speed every substep (no ground friction)
     if (simulate(p, inp, sdt)) { jumped = true; inp.jump = false; inp.jumpPress = false; }
   }
   Arms.postMove(p, pre);            // dash cuts + MAUL slam landing
+  if (jumped) Cheats.jumped(p);
   return jumped;
 }
 function updateOwned(p, dt) {
@@ -13812,7 +14249,8 @@ function updateOwned(p, dt) {
     Mut.ownTick(p, dt);   // FLOOR IS LAVA, VOLATILE blasts
     const mx = p.maxHp || R.hp;
     if (R.regen && Mut.regen() && !p.noRegen && time - p.lastDmgT > 4 && p.hp < mx) p.hp = Math.min(mx, p.hp + 22 * dt * R.hp / 100);
-    if (p.pos.y < World.killY && match.mode === 'trials') Trials.fell();
+    if (p.pos.y < World.killY && Cheats.voidSafe(p)) { /* cheat: god mode / fly never falls out */ }
+    else if (p.pos.y < World.killY && match.mode === 'trials') Trials.fell();
     else if (p.pos.y < World.killY && match.state === 'playing') {
       const att = p.lastAtt && time - p.lastAttT < 7 && players.has(p.lastAtt) ? p.lastAtt : p.id;
       killPlayer(p, { a: att, w: W_VOID });
@@ -13847,8 +14285,8 @@ function poseAvatar(p, dt) {
   trackMovement(p, dt);
   const av = p.av;
   // self-heal: outside a replay, a living player is always visible (and a dead one never is)
-  if (!Meta.killcamActive) av.root.visible = p.alive && (p !== me || R.tp) && !Spec.firstPersonOn(p);
-  if (p === me && R.tp) av.tag.visible = false;   // first-person spectating: hide the body we're looking out of
+  if (!Meta.killcamActive) av.root.visible = p.alive && (p !== me || R.tp || Cheats.on('tp')) && !Spec.firstPersonOn(p);
+  if (p === me && (R.tp || Cheats.on('tp'))) av.tag.visible = false;   // first-person spectating: hide the body we're looking out of
   const hsc = Mut.headScale(); if (av.neck.scale.x !== hsc) av.neck.scale.setScalar(hsc);   // BIG HEADS (the head hitbox grows with it)
   const mv = Math.hypot(p.pos.x - p.lastPos.x, p.pos.z - p.lastPos.z) / Math.max(dt, 1e-3);
   p.lastPos.copy(p.pos);
@@ -13951,7 +14389,7 @@ function updateCamera(dt) {
     shakeAmt = Math.min(shakeAmt, 1.2) * Math.exp(-7 * dt);
     const sh = (shakeAmt * shakeAmt * 0.08 + concFlash * 0.01) * (Settings.shake ?? 1);
     camera.rotation.set(me.pitch + rand(-sh, sh), me.yaw + rand(-sh, sh), camRoll + rand(-sh, sh) * 0.5 + Math.sin(time * 3) * concFlash * 0.06);
-    if (R.tp) tpCamera(dt);
+    if (R.tp || Cheats.on('tp')) tpCamera(dt);
   } else if (!Spec.drive(dt)) {
     deathCamPos.y = lerp(deathCamPos.y, Math.max(me.pos.y, World.killY + 6) + 4, 1 - Math.exp(-1.5 * dt));
     camera.position.lerp(deathCamPos, 1 - Math.exp(-4 * dt));
@@ -13975,15 +14413,16 @@ function updateAds(dt) {
   if (!wasScoped && isScoped(me)) { me.scopedAt = time; SFX.play('scope'); }
 }
 function updateGame(dt) {
-  Pad.poll(dt); trackSpin();
+  Pad.poll(dt); Touch.poll(dt); trackSpin();   // (touch.js drives the same Pad state on phones)
   jumpBuf -= dt;
   let T = pnow();
   for (const p of players.values()) if (!owns(p)) updateRemote(p, dt);
   updateOwned(me, dt);
   updateAds(dt);
+  Cheats.tick(dt);   // aimbot, aura, god heal ...
   if (me.alive) { const inp = localInput(), inp0 = Object.assign({}, inp); if (stepPlayer(me, inp, dt)) jumpBuf = 0; if (match.mode === 'trials') Trials.tick(dt, inp0); }
   updateCamera(dt);
-  if (me.alive) weaponTick(me, dt, (mouseDown && locked || Pad.on && Pad.state.fire) && match.state === 'playing');
+  if (me.alive) weaponTick(me, dt, (mouseDown && locked || Pad.on && Pad.state.fire || Cheats.trigger()) && match.state === 'playing');
   if (me.alive) Arms.tick(me, dt, (rmbDown && locked || !!(Pad.on && Pad.state.ads)) && match.state === 'playing');   // PIPER: right-click detonates
   pmark('player', T);
   if (net.isHost) {
@@ -13991,7 +14430,7 @@ function updateGame(dt) {
       if (!p.bot) continue;
       updateOwned(p, dt);
       if (!p.alive) continue;
-      T = pnow(); const inp = Tut.on ? { f: 0, s: 0 } : botInput(p, dt); if (!Tut.on) Brawl.botAdjust(p, inp, dt); pmark('botAI', T);   /* tutorial: bots are training dummies */
+      T = pnow(); const inp = Tut.on || Cheats.bots() === 2 ? { f: 0, s: 0 } : botInput(p, dt); if (!Tut.on && Cheats.bots() !== 2) Brawl.botAdjust(p, inp, dt); if (Cheats.bots()) inp.fire = false; pmark('botAI', T);   /* tutorial: bots are training dummies */
       T = pnow(); stepPlayer(p, inp, dt); pmark('botMove', T);
       p.eye = p.crouch ? EYE_CROUCH : EYE_STAND;
       T = pnow(); weaponTick(p, dt, inp.fire); Arms.tick(p, dt, false); pmark('botShoot', T);
@@ -14050,7 +14489,8 @@ function simStep() {
   const now = performance.now() / 1000;
   const real = Math.min(0.05, now - lastFrame); lastFrame = now;
   const k = hitStop > 0 ? 0.05 : 1; hitStop = Math.max(0, hitStop - real);
-  const dt = real * (net && !net.practice ? 1 : k), fdt = real * k;
+  const ts = mode === 'game' ? Cheats.timeScale() : 1;   // cheat: slow-mo / fast-forward (solo)
+  const dt = real * (net && !net.practice ? 1 : k) * ts, fdt = real * k * ts;
   time += dt;
   if (mode === 'game' && me) updateGame(dt); else if (mode === 'editor') Editor.tick(fdt || real); else updateMenuCam(dt);
   let T = pnow(); World.update(fdt, time); pmark('mapAnim', T);
@@ -14247,10 +14687,12 @@ function renderRulesUI() {
   Mut.renderLobby($('mutChips'), Mut.clean(S.mut), k => { const cur = Mut.clean(ruleSettings().mut); setRule('mut', cur.includes(k) ? cur.filter(x => x !== k) : [...cur, k]); });
   { const on = Mut.clean(S.mut); $('mutNote').innerHTML = mode === 'breach' || mode === 'trials' ? 'Mutators are off in ' + MODES[mode].name + '.' : on.length ? on.map(k => `<div class="mutexp"><b>${Mut.name(k)}</b> ${(Mut.LIST.find(x => x[0] === k) || [])[2] || ''}</div>`).join('') : 'None active. Hover a mutator to see what it does, click to switch it on.'; }
   $('igRow').style.display = $('igRow2').style.display = MODES[mode].igPick && Settings.mode !== 'playlist' ? '' : 'none';
+  $('ggRow').style.display = mode === 'gun' && Settings.mode !== 'playlist' ? '' : 'none';
+  $('ggIn').max = GG_MAX; $('ggIn').value = r.ggN; $('ggVal').textContent = r.ggN + (r.ggN === GG_MAX ? ' (all)' : '');
   $('igSel').value = S.igw === 'random' || IG_POOL.some(w => WEAPONS[w].key === S.igw) ? S.igw : 'railgun'; $('igOneCk').checked = S.igOne !== false;
   $('ammoCk').checked = !!S.ammo; $('nadesCk').checked = S.nades !== false; $('powerCk').checked = S.power !== false; $('regenCk').checked = S.regen !== false;
   const custom = rulesNotes(mode, r).filter(n => !/MIN|LIMIT/.test(n)).length > 0;
-  $('rulesSum').textContent = (mode === 'gun' ? r.limit + ' per weapon' : r.limit + ' to win') + ' · ' + (r.time ? r.time + ' min' : 'no time limit') + (custom ? ' · custom' : '');
+  $('rulesSum').textContent = (mode === 'gun' ? r.ggN + ' guns · ' + r.limit + ' per weapon' : r.limit + ' to win') + ' · ' + (r.time ? r.time + ' min' : 'no time limit') + (custom ? ' · custom' : '');
   renderModeOptions();
   const br = mode === 'breach' || Brawl.isHammer(mode), pl = Settings.mode === 'playlist';
   $('teamSizeRow').style.display = br || pl ? '' : 'none';
@@ -14272,6 +14714,7 @@ function bindRulesUI() {
   $('igSel').innerHTML = IG_POOL.map(w => `<option value="${WEAPONS[w].key}">${WEAPONS[w].name}${w === W_RAIL ? ' (classic)' : ''}</option>`).join('') + '<option value="random">🎲 RANDOM every match</option>';
   $('igSel').addEventListener('change', e => setRule('igw', e.target.value));
   $('igOneCk').addEventListener('change', e => setRule('igOne', e.target.checked));
+  $('ggIn').addEventListener('input', e => setRule('ggN', +e.target.value));
   $('rulesReset').addEventListener('click', () => { Settings.rules = JSON.parse(JSON.stringify(RULE_DEFAULTS)); saveSettings(); renderRulesUI(); });
   renderRulesUI();
 }
@@ -14393,7 +14836,7 @@ function initMenu() {
   $('hostBtn').addEventListener('click', () => { SFX.init(); hostGame(); });
   $('joinBtn').addEventListener('click', () => { SFX.init(); joinGame($('joinCode').value); });
   $('joinCode').addEventListener('keydown', e => { if (e.key === 'Enter') { SFX.init(); joinGame($('joinCode').value); } });
-  $('resumeBtn').addEventListener('click', () => { SFX.init(); requestLock(); });
+  $('resumeBtn').addEventListener('click', () => { SFX.init(); if (Touch.on) Touch.resume(); else requestLock(); });
   $('leaveBtn').addEventListener('click', () => leaveSession(''));
   $('endLeaveBtn').addEventListener('click', () => leaveSession(''));
   const q = new URLSearchParams(location.search).get('join');
